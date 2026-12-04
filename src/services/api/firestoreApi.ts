@@ -5,10 +5,11 @@ import {
   getDocs,
   setDoc,
   deleteDoc,
-} from "firebase/firestore";
+} from "@react-native-firebase/firestore";
 
 import { auth, db } from "../../config/firebase";
 import { Movie } from "../../types/movie";
+import { waitForAuthReady } from "./authApi";
 
 export type MovieList = "favorites" | "watchlist";
 
@@ -22,15 +23,13 @@ const checkUser = (userId: string) => {
 // Firestore collection-ийн зам
 const getMovieCollection = (
   userId: string,
-  list: MovieList
+  list: MovieList,
 ) => {
   checkUser(userId);
 
   return collection(
     db,
-    "users",
-    userId,
-    list
+    `users/${userId}/${list}`,
   );
 };
 
@@ -42,18 +41,21 @@ const cleanMovie = (movie: Movie): Movie => {
 // READ — Хадгалсан кинонуудыг татах
 export const getSavedMovies = async (
   userId: string,
-  list: MovieList
+  list: MovieList,
 ): Promise<Movie[]> => {
+  await waitForAuthReady();
+
   console.log("========== FIRESTORE READ ==========");
+  console.log("SDK: Firebase Native Firestore");
   console.log("USER UID:", userId);
   console.log("COLLECTION:", list);
 
   const snapshot = await getDocs(
-    getMovieCollection(userId, list)
+    getMovieCollection(userId, list),
   );
 
   const movies = snapshot.docs.map(
-    (document) => document.data() as Movie
+    (document) => document.data() as Movie,
   );
 
   console.log("STATUS: SUCCESS");
@@ -66,14 +68,17 @@ export const getSavedMovies = async (
 export const saveMovie = async (
   userId: string,
   list: MovieList,
-  movie: Movie
+  movie: Movie,
 ): Promise<void> => {
+  await waitForAuthReady();
+
   const movieRef = doc(
     getMovieCollection(userId, list),
-    String(movie.id)
+    String(movie.id),
   );
 
   console.log("========== FIRESTORE SAVE ==========");
+  console.log("SDK: Firebase Native Firestore");
   console.log("USER UID:", userId);
   console.log("COLLECTION:", list);
   console.log("MOVIE ID:", movie.id);
@@ -88,14 +93,17 @@ export const saveMovie = async (
 export const removeMovie = async (
   userId: string,
   list: MovieList,
-  movieId: number
+  movieId: number,
 ): Promise<void> => {
+  await waitForAuthReady();
+
   const movieRef = doc(
     getMovieCollection(userId, list),
-    String(movieId)
+    String(movieId),
   );
 
   console.log("========== FIRESTORE DELETE ==========");
+  console.log("SDK: Firebase Native Firestore");
   console.log("USER UID:", userId);
   console.log("COLLECTION:", list);
   console.log("MOVIE ID:", movieId);
