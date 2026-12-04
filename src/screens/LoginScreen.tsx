@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react';
 import {
   View,
@@ -9,7 +10,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-import { FirebaseError } from 'firebase/app';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -53,9 +53,9 @@ export default function LoginScreen() {
       console.log('Login button pressed');
       console.log('Email:', email.trim());
       console.log('Password: [HIDDEN]');
-      console.log('AUTH PROVIDER: Firebase');
+      console.log('AUTH PROVIDER: Firebase Native');
 
-      // authStore -> authApi -> Firebase
+      // authStore -> authApi -> Firebase Native
       await loginWithPassword(
         email.trim(),
         password
@@ -70,13 +70,22 @@ export default function LoginScreen() {
         routes: [{ name: 'MainTabs' }],
       });
 
-    } catch (error) {
+    } catch (error: unknown) {
       let message = 'Please try again.';
 
-      if (error instanceof FirebaseError) {
-        console.log('FIREBASE ERROR CODE:', error.code);
+      // Firebase Native error code шалгах
+      const errorCode =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof error.code === 'string'
+          ? error.code
+          : '';
 
-        switch (error.code) {
+      if (errorCode.startsWith('auth/')) {
+        console.log('FIREBASE ERROR CODE:', errorCode);
+
+        switch (errorCode) {
           case 'auth/invalid-email':
             message = 'Invalid email address.';
             break;
@@ -84,6 +93,7 @@ export default function LoginScreen() {
           case 'auth/user-not-found':
           case 'auth/wrong-password':
           case 'auth/invalid-credential':
+          case 'auth/invalid-login-credentials':
             message = 'Incorrect email or password.';
             break;
 

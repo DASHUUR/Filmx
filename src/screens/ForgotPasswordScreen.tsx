@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import {
   View,
@@ -14,7 +15,6 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { FirebaseError } from "firebase/app";
 import { useAuthStore } from "../store/authStore";
 import { COLORS } from "../constants/colors";
 
@@ -47,12 +47,30 @@ export default function ForgotPasswordScreen() {
     try {
       setLoading(true);
 
+      console.log("========== PASSWORD RESET ==========");
+      console.log("AUTH PROVIDER: Firebase Native");
+
       await resetPassword(cleanEmail);
 
       setSent(true);
-    } catch (error) {
-      if (error instanceof FirebaseError) {
-        switch (error.code) {
+
+      console.log("RESET REQUEST SUCCESS");
+
+    } catch (error: unknown) {
+
+      // Firebase Native error code шалгах
+      const errorCode =
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : "";
+
+      console.log("FIREBASE ERROR CODE:", errorCode);
+
+      if (errorCode.startsWith("auth/")) {
+        switch (errorCode) {
           case "auth/user-not-found":
             setSent(true);
             break;

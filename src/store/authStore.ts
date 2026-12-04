@@ -1,3 +1,4 @@
+
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as SecureStore from "expo-secure-store";
 import { create } from "zustand";
@@ -13,6 +14,7 @@ import {
   registerUser,
   logoutUser,
   resetPassword as resetPasswordApi,
+  waitForAuthReady,
 } from "../services/api/authApi";
 
 interface AuthState {
@@ -23,12 +25,12 @@ interface AuthState {
     firstName: string,
     lastName: string,
     email: string,
-    password: string
+    password: string,
   ) => Promise<void>;
 
   loginWithPassword: (
     email: string,
-    password: string
+    password: string,
   ) => Promise<void>;
 
   logout: () => Promise<void>;
@@ -53,16 +55,16 @@ export const useAuthStore = create<AuthState>((set) => ({
     firstName,
     lastName,
     email,
-    password
+    password,
   ) => {
     console.log("========== REGISTER ==========");
-    console.log("REGISTER REQUEST -> Firebase");
+    console.log("REGISTER REQUEST -> Firebase Native");
 
     await registerUser(
       firstName,
       lastName,
       email,
-      password
+      password,
     );
 
     console.log("REGISTER SUCCESS");
@@ -72,7 +74,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   loginWithPassword: async (email, password) => {
     console.log("========== MOBILE LOGIN ==========");
     console.log("EMAIL:", email);
-    console.log("AUTH PROVIDER: Firebase");
+    console.log("AUTH PROVIDER: Firebase Native");
 
     const result = await loginUser(email, password);
 
@@ -96,7 +98,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     console.log("ID TOKEN RECEIVED:", Boolean(token));
     console.log(
       "TOKEN MATCH:",
-      token === result.accessToken
+      token === result.accessToken,
     );
 
     // Өмнөх хэрэглэгчийн мэдээллийг цэвэрлэх
@@ -114,7 +116,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
     console.log(
       "MOVIE DATA LOADED:",
-      useFavoriteStore.getState().hydrated
+      useFavoriteStore.getState().hydrated,
     );
 
     console.log("LOGIN SUCCESS");
@@ -123,7 +125,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   // PASSWORD RESET
   resetPassword: async (email) => {
     console.log("========== RESET PASSWORD ==========");
-    console.log("RESET REQUEST -> Firebase");
+    console.log("RESET REQUEST -> Firebase Native");
 
     await resetPasswordApi(email);
 
@@ -149,7 +151,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     console.log("USER SESSION CLEARED");
     console.log(
       "GUEST DATA LOADED:",
-      useFavoriteStore.getState().hydrated
+      useFavoriteStore.getState().hydrated,
     );
   },
 
@@ -157,12 +159,14 @@ export const useAuthStore = create<AuthState>((set) => ({
   loadUser: async () => {
     try {
       console.log("========== RESTORE SESSION ==========");
+      console.log("SDK: Firebase Native Authentication");
 
       await clearLegacySession().catch((error) => {
         console.log("LEGACY CLEANUP ERROR:", error);
       });
 
-      await auth.authStateReady();
+      // Native Firebase session бэлэн болохыг хүлээх
+      await waitForAuthReady();
 
       if (!auth.currentUser) {
         set({

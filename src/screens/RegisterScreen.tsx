@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
 } from 'react-native';
 
-import { FirebaseError } from 'firebase/app';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -75,11 +74,11 @@ export default function RegisterScreen() {
       setLoading(true);
 
       console.log('========== MOBILE REGISTER ==========');
-      console.log('AUTH PROVIDER: Firebase');
+      console.log('AUTH PROVIDER: Firebase Native');
       console.log('EMAIL:', email.trim());
       console.log('PASSWORD: [HIDDEN]');
 
-      // authStore -> authApi -> Firebase
+      // authStore -> authApi -> Firebase Native
       await register(
         firstName.trim(),
         lastName.trim(),
@@ -102,13 +101,22 @@ export default function RegisterScreen() {
         { cancelable: false }
       );
 
-    } catch (error) {
+    } catch (error: unknown) {
       let message = 'Please try again.';
 
-      if (error instanceof FirebaseError) {
-        console.log('FIREBASE ERROR CODE:', error.code);
+      // Firebase Native error code шалгах
+      const errorCode =
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        typeof error.code === 'string'
+          ? error.code
+          : '';
 
-        switch (error.code) {
+      if (errorCode.startsWith('auth/')) {
+        console.log('FIREBASE ERROR CODE:', errorCode);
+
+        switch (errorCode) {
           case 'auth/email-already-in-use':
             message = 'This email is already registered.';
             break;

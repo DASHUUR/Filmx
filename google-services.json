@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "570546844135",
+    "firebase_url": "https://filmx-adac8-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "filmx-adac8",
+    "storage_bucket": "filmx-adac8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:570546844135:android:904d424102661f49fd8d42",
+        "android_client_info": {
+          "package_name": "com.dashuur.filmx"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABDZZfOdIPD5gMPOlGnX8HstAEvcmzo8M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

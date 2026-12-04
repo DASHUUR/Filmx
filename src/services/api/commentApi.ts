@@ -1,3 +1,4 @@
+
 import {
   ref,
   push,
@@ -6,14 +7,15 @@ import {
   update,
   remove,
   serverTimestamp,
-} from "firebase/database";
+} from "@react-native-firebase/database";
 
 import { auth, rtdb } from "../../config/firebase";
 import { Comment } from "../../types/comment";
+import { waitForAuthReady } from "./authApi";
 
 // Нэвтэрсэн хэрэглэгч шалгах
 const requireUser = async () => {
-  await auth.authStateReady();
+  await waitForAuthReady();
 
   const user = auth.currentUser;
 
@@ -30,7 +32,7 @@ const validateText = (text: string): string => {
 
   if (!value || value.length > 500) {
     throw new Error(
-      "Comment must contain 1-500 characters."
+      "Comment must contain 1-500 characters.",
     );
   }
 
@@ -40,14 +42,14 @@ const validateText = (text: string): string => {
 // CREATE - Сэтгэгдэл нэмэх
 export const addComment = async (
   movieId: number,
-  text: string
+  text: string,
 ): Promise<void> => {
   const user = await requireUser();
   const value = validateText(text);
 
   const commentsRef = ref(
     rtdb,
-    `comments/${movieId}`
+    `comments/${movieId}`,
   );
 
   const newCommentRef = push(commentsRef);
@@ -62,7 +64,7 @@ export const addComment = async (
   };
 
   console.log("========== COMMENT CREATE ==========");
-  console.log("DATABASE: Firebase Realtime Database");
+  console.log("SDK: Firebase Native Realtime Database");
   console.log("MOVIE ID:", movieId);
   console.log("USER UID:", user.uid);
   console.log("COMMENT ID:", newCommentRef.key);
@@ -76,14 +78,15 @@ export const addComment = async (
 export const subscribeToComments = (
   movieId: number,
   callback: (comments: Comment[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
 ): (() => void) => {
   const commentsRef = ref(
     rtdb,
-    `comments/${movieId}`
+    `comments/${movieId}`,
   );
 
   console.log("========== REALTIME LISTENER ==========");
+  console.log("SDK: Firebase Native Realtime Database");
   console.log("MOVIE ID:", movieId);
 
   return onValue(
@@ -101,10 +104,12 @@ export const subscribeToComments = (
           text: data.text,
           createdAt: data.createdAt,
         });
+
+        return false;
       });
 
       comments.sort(
-        (a, b) => b.createdAt - a.createdAt
+        (a, b) => b.createdAt - a.createdAt,
       );
 
       console.log("========== COMMENTS UPDATED ==========");
@@ -117,7 +122,7 @@ export const subscribeToComments = (
     (error) => {
       console.log("COMMENT READ ERROR:", error);
       onError?.(error);
-    }
+    },
   );
 };
 
@@ -125,7 +130,7 @@ export const subscribeToComments = (
 export const updateComment = async (
   movieId: number,
   commentId: string,
-  text: string
+  text: string,
 ): Promise<void> => {
   await requireUser();
 
@@ -133,10 +138,11 @@ export const updateComment = async (
 
   const commentRef = ref(
     rtdb,
-    `comments/${movieId}/${commentId}`
+    `comments/${movieId}/${commentId}`,
   );
 
   console.log("========== COMMENT UPDATE ==========");
+  console.log("SDK: Firebase Native Realtime Database");
   console.log("MOVIE ID:", movieId);
   console.log("COMMENT ID:", commentId);
 
@@ -150,16 +156,17 @@ export const updateComment = async (
 // DELETE - Сэтгэгдэл устгах
 export const deleteComment = async (
   movieId: number,
-  commentId: string
+  commentId: string,
 ): Promise<void> => {
   await requireUser();
 
   const commentRef = ref(
     rtdb,
-    `comments/${movieId}/${commentId}`
+    `comments/${movieId}/${commentId}`,
   );
 
   console.log("========== COMMENT DELETE ==========");
+  console.log("SDK: Firebase Native Realtime Database");
   console.log("MOVIE ID:", movieId);
   console.log("COMMENT ID:", commentId);
 

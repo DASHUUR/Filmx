@@ -5,6 +5,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Movie } from "../types/movie";
 import { auth } from "../config/firebase";
 
+import { waitForAuthReady } from "../services/api/authApi";
+
 import {
   getSavedMovies,
   saveMovie,
@@ -46,9 +48,9 @@ export const useFavoriteStore = create<FavoriteState>(
     // Favorites болон Watchlist-ийн нэгдсэн функц
     const toggleMovie = async (
       list: MovieList,
-      movie: Movie
+      movie: Movie,
     ): Promise<void> => {
-      await auth.authStateReady();
+      await waitForAuthReady();
 
       const userId = auth.currentUser?.uid ?? null;
 
@@ -77,12 +79,12 @@ export const useFavoriteStore = create<FavoriteState>(
       const current = get()[list];
 
       const exists = current.some(
-        (item) => item.id === movie.id
+        (item) => item.id === movie.id,
       );
 
       const updated = exists
         ? current.filter(
-            (item) => item.id !== movie.id
+            (item) => item.id !== movie.id,
           )
         : [...current, movie];
 
@@ -90,7 +92,7 @@ export const useFavoriteStore = create<FavoriteState>(
       set(
         list === "favorites"
           ? { favorites: updated }
-          : { watchlist: updated }
+          : { watchlist: updated },
       );
 
       try {
@@ -100,22 +102,23 @@ export const useFavoriteStore = create<FavoriteState>(
             await removeMovie(
               userId,
               list,
-              movie.id
+              movie.id,
             );
           } else {
             await saveMovie(
               userId,
               list,
-              movie
+              movie,
             );
           }
 
           console.log("========== CLOUD STORAGE ==========");
+          console.log("SDK: Firebase Native Firestore");
           console.log("USER UID:", userId);
           console.log("COLLECTION:", list);
           console.log(
             "ACTION:",
-            exists ? "DELETE" : "SAVE"
+            exists ? "DELETE" : "SAVE",
           );
           console.log("STATUS: SUCCESS");
 
@@ -123,7 +126,7 @@ export const useFavoriteStore = create<FavoriteState>(
           // Guest хэрэглэгч
           await AsyncStorage.setItem(
             GUEST_KEYS[list],
-            JSON.stringify(updated)
+            JSON.stringify(updated),
           );
 
           console.log("========== LOCAL STORAGE ==========");
@@ -142,7 +145,7 @@ export const useFavoriteStore = create<FavoriteState>(
           set(
             list === "favorites"
               ? { favorites: current }
-              : { watchlist: current }
+              : { watchlist: current },
           );
         }
 
@@ -171,7 +174,7 @@ export const useFavoriteStore = create<FavoriteState>(
         });
 
         try {
-          await auth.authStateReady();
+          await waitForAuthReady();
 
           const userId =
             auth.currentUser?.uid ?? null;
@@ -181,6 +184,7 @@ export const useFavoriteStore = create<FavoriteState>(
 
           if (userId) {
             console.log("========== LOAD CLOUD DATA ==========");
+            console.log("SDK: Firebase Native Firestore");
             console.log("USER UID:", userId);
 
             [favorites, watchlist] =
@@ -196,10 +200,10 @@ export const useFavoriteStore = create<FavoriteState>(
             const [localFavorites, localWatchlist] =
               await Promise.all([
                 AsyncStorage.getItem(
-                  GUEST_KEYS.favorites
+                  GUEST_KEYS.favorites,
                 ),
                 AsyncStorage.getItem(
-                  GUEST_KEYS.watchlist
+                  GUEST_KEYS.watchlist,
                 ),
               ]);
 
@@ -269,13 +273,13 @@ export const useFavoriteStore = create<FavoriteState>(
 
       isFavorite: (id) =>
         get().favorites.some(
-          (movie) => movie.id === id
+          (movie) => movie.id === id,
         ),
 
       isWatchlisted: (id) =>
         get().watchlist.some(
-          (movie) => movie.id === id
+          (movie) => movie.id === id,
         ),
     };
-  }
+  },
 );
