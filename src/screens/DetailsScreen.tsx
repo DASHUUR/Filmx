@@ -225,7 +225,7 @@ export default function DetailsScreen() {
 
         {details.tagline ? (
           <Text style={styles.tagline}>
-            "{details.tagline}"
+            {'"' + details.tagline + '"'}
           </Text>
         ) : null}
 

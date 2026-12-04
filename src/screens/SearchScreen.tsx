@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -24,20 +24,7 @@ export default function SearchScreen() {
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (query.trim()) {
-        search();
-      } else {
-        setMovies([]);
-        setSearched(false);
-      }
-    }, 500);
-
-    return () => clearTimeout(timer);
-  }, [query]);
-
-  const search = async () => {
+  const search = useCallback(async () => {
     try {
       setLoading(true);
       setError('');
@@ -50,7 +37,20 @@ export default function SearchScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [query]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (query.trim()) {
+        search();
+      } else {
+        setMovies([]);
+        setSearched(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [query, search]);
 
   const filteredMovies = selectedGenre
     ? movies.filter((movie) =>

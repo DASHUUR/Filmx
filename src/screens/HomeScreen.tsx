@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -26,11 +26,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    loadMovies();
-  }, []);
-
-  const loadMovies = async () => {
+  const loadMovies = useCallback(async () => {
     setLoading(true);
     setError('');
 
@@ -80,7 +76,15 @@ export default function HomeScreen() {
     }
 
     setLoading(false);
-  };
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadMovies();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [loadMovies]);
 
   if (loading) {
     return (

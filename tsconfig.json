@@ -4,6 +4,7 @@
   "compilerOptions": {
     "strict": true,
     "moduleResolution": "bundler",
+    "types": ["node"],
     "customConditions": ["react-native"],
     "paths": {
       "@/*": ["./src/*"],

@@ -52,12 +52,6 @@ export default function CommentSection({ movieId }: Props) {
 
   // Realtime listener
   useEffect(() => {
-    setLoading(true);
-    setReadError(false);
-    setComments([]);
-    setText("");
-    setEditingId(null);
-
     const unsubscribe = subscribeToComments(
       movieId,
       (data) => {
@@ -77,11 +71,6 @@ export default function CommentSection({ movieId }: Props) {
       console.log("COMMENT LISTENER CLOSED");
     };
   }, [movieId]);
-
-  useEffect(() => {
-    setText("");
-    setEditingId(null);
-  }, [user?.id]);
 
   // Сэтгэгдэл нэмэх болон засах
   const handleSubmit = async () => {

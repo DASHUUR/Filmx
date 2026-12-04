@@ -200,7 +200,7 @@ export default function LoginScreen() {
         onPress={() => navigation.navigate('Register')}
       >
         <Text style={styles.link}>
-          Don't have an account? Register
+          {"Don't have an account? Register"}
         </Text>
       </Pressable>
     </View>

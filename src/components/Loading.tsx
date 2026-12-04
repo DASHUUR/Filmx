@@ -11,7 +11,7 @@ export default function Loading() {
     </View>
   );
 }
-
+// Styles
 const styles = StyleSheet.create({
   container: {
     flex: 1,
