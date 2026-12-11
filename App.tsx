@@ -9,6 +9,7 @@ import Loading from "./src/components/Loading";
 
 import { useFavoriteStore } from "./src/store/favoriteStore";
 import { useAuthStore } from "./src/store/authStore";
+import { useWatchHistoryStore } from "./src/store/watchHistoryStore";
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -19,6 +20,10 @@ export default function App() {
 
   const loadUser = useAuthStore(
     (state) => state.loadUser
+  );
+
+  const loadHistory = useWatchHistoryStore(
+    (state) => state.loadHistory
   );
 
   useEffect(() => {
@@ -33,6 +38,8 @@ export default function App() {
 
         // 2. Favorites болон Watchlist татах
         await loadFavorites();
+
+        await loadHistory();
 
         console.log(
           "MOVIE DATA LOADED:",
@@ -50,7 +57,7 @@ export default function App() {
     };
 
     initialize();
-  }, [loadFavorites, loadUser]);
+  }, [loadFavorites, loadHistory, loadUser]);
 
   if (!ready) {
     return <Loading />;

@@ -19,12 +19,14 @@ import {
 } from '../services/api/tmdbApi';
 import { Movie } from '../types/movie';
 import { COLORS } from '../constants/colors';
+import { useWatchHistoryStore } from '../store/watchHistoryStore';
 
 export default function HomeScreen() {
   const [popular, setPopular] = useState<Movie[]>([]);
   const [trending, setTrending] = useState<Movie[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const history = useWatchHistoryStore((state) => state.history);
 
   const loadMovies = useCallback(async () => {
     setLoading(true);
@@ -144,6 +146,32 @@ export default function HomeScreen() {
         <Text style={styles.warning}>
           {error}
         </Text>
+      )}
+
+      {history.length > 0 && (
+        <>
+          <View style={styles.sectionHeader}>
+            <Ionicons
+              name="play-circle"
+              size={22}
+              color={COLORS.primary}
+            />
+            <Text style={styles.sectionTitle}>
+              Continue Watching
+            </Text>
+          </View>
+
+          <FlatList
+            horizontal
+            data={history}
+            keyExtractor={(item) => item.movie.id.toString()}
+            renderItem={({ item }) => (
+              <MovieCard movie={item.movie} />
+            )}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.list}
+          />
+        </>
       )}
 
       {trending.length > 0 && (

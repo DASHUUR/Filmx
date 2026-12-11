@@ -17,6 +17,7 @@ import { RootStackParamList } from '../navigation/types';
 import { getMovieDetails, getMovieCredits } from '../services/api/tmdbApi';
 import { getMovieTrailer } from '../services/api/youtubeApi';
 import { useFavoriteStore } from '../store/favoriteStore';
+import { useWatchHistoryStore } from '../store/watchHistoryStore';
 import { COLORS } from '../constants/colors';
 import { IMAGE_BASE_URL } from '../services/api/apiClient';
 import CommentSection from '../components/CommentSection';
@@ -77,6 +78,10 @@ export default function DetailsScreen() {
 
   const isWatchlisted = useFavoriteStore(
     (state) => state.isWatchlisted(movie.id)
+  );
+
+  const addToHistory = useWatchHistoryStore(
+    (state) => state.addToHistory
   );
 
   useEffect(() => {
@@ -141,6 +146,7 @@ export default function DetailsScreen() {
     if (!trailer) return;
 
     try {
+      await addToHistory(movie);
       await Linking.openURL(
         `https://www.youtube.com/watch?v=${trailer}`
       );
