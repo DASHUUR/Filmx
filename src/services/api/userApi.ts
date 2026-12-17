@@ -1,7 +1,7 @@
-import axios from 'axios';
+import { create } from "axios";
 
-const client = axios.create({
-  baseURL: 'https://dummyjson.com',
+const client = create({
+  baseURL: "https://dummyjson.com",
 });
 
 export const getUserProfile = async (id: number) => {
@@ -10,6 +10,6 @@ export const getUserProfile = async (id: number) => {
 };
 
 export const getUsers = async () => {
-  const response = await client.get('/users');
+  const response = await client.get("/users");
   return response.data.users;
 };

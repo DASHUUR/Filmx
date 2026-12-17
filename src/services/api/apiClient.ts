@@ -1,22 +1,17 @@
+import { create } from "axios";
 
-import axios from 'axios';
+const TMDB_TOKEN = process.env.EXPO_PUBLIC_TMDB_TOKEN?.trim();
 
-const TMDB_TOKEN =
-  process.env.EXPO_PUBLIC_TMDB_TOKEN?.trim();
-
-export const tmdbClient = axios.create({
-  baseURL: 'https://api.themoviedb.org/3',
+export const tmdbClient = create({
+  baseURL: "https://api.themoviedb.org/3",
   timeout: 15000,
   headers: {
-    accept: 'application/json',
-    ...(TMDB_TOKEN
-      ? { Authorization: `Bearer ${TMDB_TOKEN}` }
-      : {}),
+    accept: "application/json",
+    ...(TMDB_TOKEN ? { Authorization: `Bearer ${TMDB_TOKEN}` } : {}),
   },
 });
 
-export const IMAGE_BASE_URL =
-  'https://image.tmdb.org/t/p/';
+export const IMAGE_BASE_URL = "https://image.tmdb.org/t/p/";
 
 export const getPosterUrl = (path: string | null) => {
   if (!path) return null;

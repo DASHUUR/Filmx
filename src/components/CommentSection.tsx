@@ -1,537 +1,232 @@
-import React, { useEffect, useState } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-} from "react-native";
-
-import { Ionicons } from "@expo/vector-icons";
-import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-
+import { useState, useEffect } from "react";
+import { View } from "react-native";
+import { router } from "expo-router";
+import { useLibrary, bounded } from "../store/favoriteStore";
 import { Comment } from "../types/comment";
-import { useAuthStore } from "../store/authStore";
-import { RootStackParamList } from "../navigation/types";
-import { COLORS } from "../constants/colors";
-
+import { relativeTime } from "../time";
 import {
-  addComment,
   subscribeToComments,
+  watchLikes,
+  Likes,
+  like,
+  addComment,
   updateComment,
   deleteComment,
 } from "../services/api/commentApi";
-
-interface Props {
-  movieId: number;
-}
-
-export default function CommentSection({ movieId }: Props) {
-  const navigation =
-    useNavigation<
-      NativeStackNavigationProp<RootStackParamList>
-    >();
-
-  const user = useAuthStore((state) => state.user);
-  const isLoggedIn = useAuthStore(
-    (state) => state.isLoggedIn
-  );
-
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [text, setText] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [readError, setReadError] = useState(false);
-
-  const [editingId, setEditingId] = useState<string | null>(
-    null
-  );
-
-  // Realtime listener
+import {
+  T,
+  B,
+  Field,
+  Sheet,
+  row,
+  confirm,
+  useUI,
+  State,
+  Loading,
+  toast,
+} from "../ui";
+export default function Comments({ movieId }: { movieId: number }) {
+  const uid = useLibrary((s) => s.uid),
+    { t, c, mn } = useUI(),
+    [items, M] = useState<Comment[]>(),
+    [likes, L] = useState<Likes>(),
+    [error, E] = useState(false),
+    [v, V] = useState(""),
+    [edit, D] = useState<Comment>(),
+    [reply, P] = useState<Comment>(),
+    [open, O] = useState(false),
+    [retry, R] = useState(0),
+    [busy, S] = useState(false),
+    [now, N] = useState(Date.now);
   useEffect(() => {
-    setLoading(true);
-    setReadError(false);
-    setComments([]);
-    setText("");
-    setEditingId(null);
-
-    const unsubscribe = subscribeToComments(
+    if (!uid) return;
+    const clock = setInterval(() => N(Date.now()), 60000),
+      timeout = setTimeout(() => E(true), 15000);
+    const stop = subscribeToComments(
       movieId,
-      (data) => {
-        setComments(data);
-        setLoading(false);
-        setReadError(false);
+      (comments) => {
+        clearTimeout(timeout);
+        M(comments);
+        E(false);
       },
-      (error) => {
-        console.log("COMMENT LISTENER ERROR:", error);
-        setLoading(false);
-        setReadError(true);
-      }
+      () => E(true),
     );
-
+    const off = watchLikes(movieId, L, () => L(undefined));
     return () => {
-      unsubscribe();
-      console.log("COMMENT LISTENER CLOSED");
+      stop();
+      off();
+      clearInterval(clock);
+      clearTimeout(timeout);
     };
-  }, [movieId]);
-
-  useEffect(() => {
-    setText("");
-    setEditingId(null);
-  }, [user?.id]);
-
-  // Сэтгэгдэл нэмэх болон засах
-  const handleSubmit = async () => {
-    if (!isLoggedIn || !user) {
-      navigation.navigate("Login");
-      return;
-    }
-
-    if (!text.trim() || submitting) return;
-
-    try {
-      setSubmitting(true);
-
-      if (editingId) {
-        await updateComment(
-          movieId,
-          editingId,
-          text
-        );
-      } else {
-        await addComment(movieId, text);
-      }
-
-      setText("");
-      setEditingId(null);
-    } catch (error) {
-      console.log("COMMENT SUBMIT ERROR:", error);
-
-      Alert.alert(
-        "Error",
-        "Unable to save comment. Please try again."
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // Засах горим
-  const handleEdit = (comment: Comment) => {
-    if (
-      !isLoggedIn ||
-      comment.userId !== user?.id ||
-      submitting
-    ) return;
-
-    setEditingId(comment.id);
-    setText(comment.text);
-  };
-
-  // Засах үйлдлийг цуцлах
-  const cancelEdit = () => {
-    setEditingId(null);
-    setText("");
-  };
-
-  // Сэтгэгдэл устгах
-  const handleDelete = (comment: Comment) => {
-    if (
-      !isLoggedIn ||
-      comment.userId !== user?.id ||
-      submitting
-    ) return;
-
-    Alert.alert(
-      "Delete comment",
-      "Are you sure you want to delete this comment?",
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              setSubmitting(true);
-
-              await deleteComment(movieId, comment.id);
-
-              if (editingId === comment.id) {
-                cancelEdit();
-              }
-            } catch (error) {
-              console.log("COMMENT DELETE ERROR:", error);
-
-              Alert.alert(
-                "Error",
-                "Unable to delete comment."
-              );
-            } finally {
-              setSubmitting(false);
-            }
-          },
-        },
-      ]
-    );
-  };
-
+  }, [uid, movieId, retry]);
+  function close() {
+    D(undefined);
+    P(undefined);
+    V("");
+    O(false);
+  }
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.heading}>Comments</Text>
-
-        <Text style={styles.count}>
-          {comments.length} comments
-        </Text>
-      </View>
-
-      {/* Comment input */}
-      {isLoggedIn && user ? (
-        <View style={styles.inputCard}>
-          {editingId && (
-            <Text style={styles.editingLabel}>
-              Editing comment
-            </Text>
-          )}
-
-          <TextInput
-            style={styles.input}
-            placeholder="Write a comment..."
-            placeholderTextColor="#777"
-            multiline
-            maxLength={500}
-            value={text}
-            onChangeText={setText}
-            editable={!submitting}
-            textAlignVertical="top"
-          />
-
-          <View style={styles.inputFooter}>
-            <Text style={styles.counter}>
-              {text.length}/500
-            </Text>
-
-            <View style={styles.actions}>
-              {editingId && (
-                <Pressable
-                  onPress={cancelEdit}
-                  disabled={submitting}
-                >
-                  <Text style={styles.cancelText}>
-                    Cancel
-                  </Text>
-                </Pressable>
-              )}
-
-              <Pressable
-                style={[
-                  styles.postButton,
-                  (!text.trim() || submitting) &&
-                    styles.disabledButton,
-                ]}
-                disabled={!text.trim() || submitting}
-                onPress={handleSubmit}
-              >
-                {submitting ? (
-                  <ActivityIndicator
-                    color="#fff"
-                    size="small"
-                  />
-                ) : (
-                  <Text style={styles.buttonText}>
-                    {editingId ? "Save" : "Post comment"}
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.guestCard}>
-          <Text style={styles.guestText}>
-            Sign in to join the conversation.
-          </Text>
-
-          <Pressable
-            style={styles.postButton}
-            onPress={() => navigation.navigate("Login")}
-          >
-            <Text style={styles.buttonText}>
-              Login
-            </Text>
-          </Pressable>
-        </View>
-      )}
-
-      {/* Comments list */}
-      {loading ? (
-        <ActivityIndicator
-          color={COLORS.primary}
-          style={{ marginVertical: 20 }}
+    <>
+      <T size={22}>
+        {t("Comments")} {items?.length}
+      </T>
+      {!uid ? (
+        <B label={t("Sign in to discuss")} on={() => router.push("/Login")} />
+      ) : error ? (
+        <State
+          retry={() => {
+            E(false);
+            R(retry + 1);
+          }}
         />
-      ) : readError ? (
-        <Text style={styles.emptyText}>
-          Unable to load comments.
-        </Text>
-      ) : comments.length === 0 ? (
-        <View style={styles.emptyContainer}>
-          <Ionicons
-            name="chatbubble-outline"
-            size={36}
-            color="#777"
-          />
-
-          <Text style={styles.emptyText}>
-            No comments yet.
-          </Text>
-
-          <Text style={styles.emptyDescription}>
-            Be the first to share your thoughts.
-          </Text>
-        </View>
+      ) : !items ? (
+        <Loading />
       ) : (
-        comments.map((comment) => (
-          <View
-            key={comment.id}
-            style={styles.commentCard}
-          >
-            <View style={styles.commentHeader}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>
-                  {comment.userName
-                    .charAt(0)
-                    .toUpperCase()}
-                </Text>
-              </View>
-
-              <View style={styles.userInfo}>
-                <Text style={styles.userName}>
-                  {comment.userName}
-                </Text>
-
-                <Text style={styles.date}>
-                  {new Date(
-                    comment.createdAt
-                  ).toLocaleString()}
-                </Text>
-              </View>
-
-              {isLoggedIn &&
-                user?.id === comment.userId && (
-                  <View style={styles.commentActions}>
-                    <Pressable
-                      disabled={submitting}
-                      onPress={() => handleEdit(comment)}
-                    >
-                      <Ionicons
-                        name="create-outline"
-                        size={20}
-                        color="#aaa"
-                      />
-                    </Pressable>
-
-                    <Pressable
-                      disabled={submitting}
-                      onPress={() => handleDelete(comment)}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={20}
-                        color="#ef4444"
-                      />
-                    </Pressable>
+        <>
+          <B
+            icon="chatbubble-outline"
+            label={t("Your thoughts")}
+            on={() => O(true)}
+          />
+          {!items.length && <T soft>{t("Start the conversation")}</T>}
+          {items.map((m) => {
+            const parent = items.find((x) => x.id === m.replyTo),
+              liked = !!likes?.[m.id]?.[uid];
+            return (
+              <View
+                key={m.id}
+                style={{
+                  gap: 8,
+                  borderTopWidth: 1,
+                  borderColor: c.raised,
+                  paddingTop: 16,
+                }}
+              >
+                <View style={row}>
+                  <View
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: c.raised,
+                    }}
+                  >
+                    <T color={c.alt} heavy>
+                      {m.userName?.slice(0, 1).toUpperCase()}
+                    </T>
                   </View>
+                  <T heavy>{m.userName}</T>
+                  <T size={12} soft>
+                    {relativeTime(m.createdAt, mn, now)}{" "}
+                    {m.editedAt ? t("Edited") : ""}
+                  </T>
+                </View>
+                {m.replyTo && (
+                  <T soft lines={2}>
+                    ↳{" "}
+                    {parent
+                      ? parent.userName + " · " + parent.text
+                      : t("Deleted comment")}
+                  </T>
                 )}
-            </View>
-
-            <Text style={styles.commentText}>
-              {comment.text}
-            </Text>
-          </View>
-        ))
+                <T>{m.text}</T>
+                <View style={row}>
+                  {likes && (
+                    <B
+                      label={
+                        t("Like") +
+                        " · " +
+                        Object.keys(likes[m.id] || {}).length
+                      }
+                      active={liked}
+                      icon={liked ? "heart" : "heart-outline"}
+                      on={() => bounded(like(movieId, m.id, liked))}
+                    />
+                  )}
+                  <B
+                    label={t("Reply")}
+                    icon="return-up-back"
+                    bare
+                    on={() => {
+                      P(m);
+                      O(true);
+                    }}
+                  />
+                  <B
+                    label={t("Copy")}
+                    icon="copy-outline"
+                    bare
+                    on={async () => {
+                      const clip = await import("expo-clipboard");
+                      await clip.setStringAsync(m.text);
+                      toast(t("Copied"));
+                    }}
+                  />
+                  {m.userId === uid && (
+                    <>
+                      <B
+                        label={t("Edit")}
+                        icon="pencil"
+                        bare
+                        on={() => {
+                          D(m);
+                          V(m.text);
+                          O(true);
+                        }}
+                      />
+                      <B
+                        icon="trash-outline"
+                        bare
+                        label={t("Delete")}
+                        on={() =>
+                          confirm(t("Delete comment?"), () =>
+                            bounded(deleteComment(movieId, m.id)),
+                          )
+                        }
+                      />
+                    </>
+                  )}
+                </View>
+              </View>
+            );
+          })}
+          {open && (
+            <Sheet close={close}>
+              <T heavy>
+                {edit ? t("Edit") : reply ? reply.userName : t("Your thoughts")}
+              </T>
+              <Field
+                autoFocus
+                multiline
+                maxLength={500}
+                placeholder={t("Your thoughts")}
+                value={v}
+                onChangeText={V}
+              />
+              <B
+                active
+                disabled={!v.trim() || busy}
+                label={edit ? t("Update") : t("Post")}
+                on={async () => {
+                  S(true);
+                  try {
+                    await bounded(
+                      edit
+                        ? updateComment(movieId, edit.id, v)
+                        : addComment(movieId, v, reply?.id),
+                    );
+                    close();
+                  } finally {
+                    S(false);
+                  }
+                }}
+              />
+            </Sheet>
+          )}
+        </>
       )}
-    </View>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    marginTop: 28,
-    marginBottom: 24,
-  },
-
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-
-  heading: {
-    color: COLORS.white,
-    fontSize: 22,
-    fontWeight: "bold",
-  },
-
-  count: {
-    color: "#999",
-    fontSize: 13,
-  },
-
-  inputCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 18,
-  },
-
-  input: {
-    color: COLORS.white,
-    fontSize: 15,
-    minHeight: 85,
-    padding: 0,
-  },
-
-  inputFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 12,
-  },
-
-  counter: {
-    color: "#888",
-    fontSize: 12,
-  },
-
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-
-  postButton: {
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderRadius: 9,
-  },
-
-  disabledButton: {
-    opacity: 0.4,
-  },
-
-  buttonText: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 13,
-  },
-
-  cancelText: {
-    color: "#aaa",
-    fontSize: 13,
-  },
-
-  editingLabel: {
-    color: COLORS.primary,
-    fontSize: 13,
-    marginBottom: 10,
-  },
-
-  guestCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 14,
-    padding: 16,
-    alignItems: "center",
-    gap: 14,
-    marginBottom: 18,
-  },
-
-  guestText: {
-    color: "#aaa",
-    fontSize: 14,
-    textAlign: "center",
-  },
-
-  commentCard: {
-    backgroundColor: COLORS.surface,
-    padding: 14,
-    borderRadius: 14,
-    marginBottom: 12,
-  },
-
-  commentHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: COLORS.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-
-  avatarText: {
-    color: "#fff",
-    fontSize: 17,
-    fontWeight: "bold",
-  },
-
-  userInfo: {
-    flex: 1,
-  },
-
-  userName: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: "600",
-  },
-
-  date: {
-    color: "#888",
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  commentActions: {
-    flexDirection: "row",
-    gap: 15,
-    marginLeft: 10,
-  },
-
-  commentText: {
-    color: COLORS.white,
-    fontSize: 14,
-    lineHeight: 21,
-  },
-
-  emptyContainer: {
-    alignItems: "center",
-    paddingVertical: 24,
-    gap: 8,
-  },
-
-  emptyText: {
-    color: "#aaa",
-    fontSize: 15,
-    textAlign: "center",
-  },
-
-  emptyDescription: {
-    color: "#777",
-    fontSize: 13,
-    textAlign: "center",
-  },
-});

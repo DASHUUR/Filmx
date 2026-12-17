@@ -29,9 +29,7 @@ const validateText = (text: string): string => {
   const value = text.trim();
 
   if (!value || value.length > 500) {
-    throw new Error(
-      "Comment must contain 1-500 characters."
-    );
+    throw new Error("Comment must contain 1-500 characters.");
   }
 
   return value;
@@ -40,51 +38,34 @@ const validateText = (text: string): string => {
 // CREATE - Сэтгэгдэл нэмэх
 export const addComment = async (
   movieId: number,
-  text: string
+  text: string,
+  replyTo?: string,
 ): Promise<void> => {
   const user = await requireUser();
   const value = validateText(text);
 
-  const commentsRef = ref(
-    rtdb,
-    `comments/${movieId}`
-  );
+  const commentsRef = ref(rtdb, `comments/${movieId}`);
 
   const newCommentRef = push(commentsRef);
 
   const comment = {
     userId: user.uid,
-    userName: (
-      user.displayName?.trim() || "User"
-    ).slice(0, 100),
+    userName: (user.displayName?.trim() || "User").slice(0, 100),
     text: value,
     createdAt: serverTimestamp(),
+    ...(replyTo ? { replyTo } : {}),
   };
 
-  console.log("========== COMMENT CREATE ==========");
-  console.log("DATABASE: Firebase Realtime Database");
-  console.log("MOVIE ID:", movieId);
-  console.log("USER UID:", user.uid);
-  console.log("COMMENT ID:", newCommentRef.key);
-
   await set(newCommentRef, comment);
-
-  console.log("STATUS: SUCCESS");
 };
 
 // READ + REALTIME - Сэтгэгдэл сонсох
 export const subscribeToComments = (
   movieId: number,
   callback: (comments: Comment[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
 ): (() => void) => {
-  const commentsRef = ref(
-    rtdb,
-    `comments/${movieId}`
-  );
-
-  console.log("========== REALTIME LISTENER ==========");
-  console.log("MOVIE ID:", movieId);
+  const commentsRef = ref(rtdb, `comments/${movieId}`);
 
   return onValue(
     commentsRef,
@@ -93,31 +74,31 @@ export const subscribeToComments = (
 
       snapshot.forEach((child) => {
         const data = child.val();
+        if (
+          !child.key ||
+          typeof data?.text !== "string" ||
+          typeof data.userId !== "string"
+        )
+          return;
 
         comments.push({
-          id: child.key!,
+          id: child.key,
           userId: data.userId,
-          userName: data.userName,
+          userName: typeof data.userName === "string" ? data.userName : "—",
           text: data.text,
-          createdAt: data.createdAt,
+          createdAt: Number.isFinite(data.createdAt) ? data.createdAt : 0,
+          editedAt: data.editedAt,
+          replyTo: data.replyTo,
         });
       });
 
-      comments.sort(
-        (a, b) => b.createdAt - a.createdAt
-      );
-
-      console.log("========== COMMENTS UPDATED ==========");
-      console.log("MOVIE ID:", movieId);
-      console.log("TOTAL COMMENTS:", comments.length);
-      console.log("STATUS: SUCCESS");
+      comments.sort((a, b) => b.createdAt - a.createdAt);
 
       callback(comments);
     },
     (error) => {
-      console.log("COMMENT READ ERROR:", error);
       onError?.(error);
-    }
+    },
   );
 };
 
@@ -125,45 +106,47 @@ export const subscribeToComments = (
 export const updateComment = async (
   movieId: number,
   commentId: string,
-  text: string
+  text: string,
 ): Promise<void> => {
   await requireUser();
 
   const value = validateText(text);
 
-  const commentRef = ref(
-    rtdb,
-    `comments/${movieId}/${commentId}`
-  );
-
-  console.log("========== COMMENT UPDATE ==========");
-  console.log("MOVIE ID:", movieId);
-  console.log("COMMENT ID:", commentId);
+  const commentRef = ref(rtdb, `comments/${movieId}/${commentId}`);
 
   await update(commentRef, {
     text: value,
+    editedAt: serverTimestamp(),
   });
-
-  console.log("STATUS: SUCCESS");
 };
 
 // DELETE - Сэтгэгдэл устгах
 export const deleteComment = async (
   movieId: number,
-  commentId: string
+  commentId: string,
 ): Promise<void> => {
   await requireUser();
 
-  const commentRef = ref(
-    rtdb,
-    `comments/${movieId}/${commentId}`
-  );
-
-  console.log("========== COMMENT DELETE ==========");
-  console.log("MOVIE ID:", movieId);
-  console.log("COMMENT ID:", commentId);
+  const commentRef = ref(rtdb, `comments/${movieId}/${commentId}`);
 
   await remove(commentRef);
-
-  console.log("STATUS: SUCCESS");
 };
+
+export type Likes = Record<string, Record<string, boolean>>;
+export function watchLikes(
+  movie: number,
+  setLikes: (v: Likes) => void,
+  error: () => void,
+) {
+  return onValue(
+    ref(rtdb, "commentLikes/" + movie),
+    (s) => setLikes(s.val() || {}),
+    error,
+  );
+}
+export async function like(movie: number, id: string, removeLike: boolean) {
+  const user = await requireUser();
+  const entry = ref(rtdb, "commentLikes/" + movie + "/" + id + "/" + user.uid);
+  if (removeLike) await remove(entry);
+  else await set(entry, true);
+}

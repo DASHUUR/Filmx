@@ -1,17 +1,17 @@
-import axios from 'axios';
+import { create } from "axios";
 
-const tvmazeClient = axios.create({
-  baseURL: 'https://api.tvmaze.com',
+const tvmazeClient = create({
+  baseURL: "https://api.tvmaze.com",
 });
 
 export const getPopularShows = async () => {
-  const response = await tvmazeClient.get('/shows');
+  const response = await tvmazeClient.get("/shows");
 
   return response.data;
 };
 
 export const searchShows = async (query: string) => {
-  const response = await tvmazeClient.get('/search/shows', {
+  const response = await tvmazeClient.get("/search/shows", {
     params: { q: query },
   });
 

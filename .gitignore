@@ -21,6 +21,12 @@ expo-env.d.ts
 # Metro
 .metro-health-check*
 
+# Firebase emulator output
+*-debug.log
+firebase-debug.*.log
+.firebase/
+*.service-account.json
+
 # debug
 npm-debug.*
 yarn-debug.*

@@ -1,0 +1,63 @@
+{
+  "rules": {
+    "comments": {
+      "$movie": {
+        ".read": "auth != null && $movie.matches(/^[0-9]+$/)",
+        "$comment": {
+          ".write": "auth != null && $movie.matches(/^[0-9]+$/) && ((!data.exists() && newData.child('userId').val() === auth.uid && newData.child('createdAt').val() === now && newData.child('userName').val() === (auth.token.name != null ? auth.token.name : 'User')) || (data.exists() && data.child('userId').val() === auth.uid && (!newData.exists() || (newData.child('userId').val() === auth.uid && newData.child('userName').val() === data.child('userName').val() && newData.child('createdAt').val() === data.child('createdAt').val()))))",
+          ".validate": "newData.hasChildren(['userId','userName','text','createdAt']) && ((!data.exists() && !newData.hasChild('editedAt')) || (data.exists() && newData.child('replyTo').val() === data.child('replyTo').val() && newData.child('editedAt').val() === now))",
+          "userId": {
+            ".validate": "newData.isString()"
+          },
+          "userName": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length <= 500 && newData.val().length > 0 && !newData.val().matches(/^[ ]*$/)"
+          },
+          "$other": {
+            ".validate": false
+          },
+          "replyTo": {
+            ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,64}$/) && (data.exists() || root.child('comments').child($movie).child(newData.val()).exists())"
+          },
+          "editedAt": {
+            ".validate": "newData.isNumber() && newData.val() === now"
+          }
+        }
+      }
+    },
+    "matchLimits": {
+      ".indexOn": "until"
+    },
+    "matchRooms": {
+      ".indexOn": "expires",
+      "$code": {
+        "view": {
+          ".read": "auth != null && data.parent().child('expires').val() > now && (data.parent().child('host').val() === auth.uid || data.parent().child('guest').val() === auth.uid)"
+        },
+        "presence": {
+          ".read": "auth != null && data.parent().child('expires').val() > now && (data.parent().child('host').val() === auth.uid || data.parent().child('guest').val() === auth.uid)",
+          "$seat": {
+            ".write": "auth != null && ($seat === 'host' || $seat === 'guest') && data.parent().parent().child($seat).val() === auth.uid && data.parent().parent().child('expires').val() > now",
+            ".validate": "newData.val() === true"
+          }
+        }
+      }
+    },
+    "commentLikes": {
+      "$movie": {
+        ".read": "auth != null && $movie.matches(/^[0-9]+$/)",
+        "$comment": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (!data.exists() && root.child('comments').child($movie).child($comment).exists()))",
+            ".validate": "newData.val() === true"
+          }
+        }
+      }
+    }
+  }
+}

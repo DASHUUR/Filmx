@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function mine(uid) { return request.auth != null && request.auth.uid == uid; }
+  function movie(id, rating) {
+   let m = request.resource.data;
+   return m.keys().hasOnly(['id','title','overview','poster_path','backdrop_path','release_date','genre_ids','runtime','vote_average','added','score'])
+    && m.id is int && m.id > 0 && string(m.id) == id
+    && m.title is string && m.title.size() > 0 && m.title.size() <= 300
+    && m.overview is string && m.overview.size() <= 5000
+    && m.release_date is string && m.release_date.size() <= 10
+    && (m.poster_path == null || (m.poster_path is string && m.poster_path.size() <= 200))
+    && (m.backdrop_path == null || (m.backdrop_path is string && m.backdrop_path.size() <= 200))
+    && m.genre_ids is list && m.genre_ids.size() <= 30
+    && m.genre_ids.hasOnly([28,12,16,35,80,99,18,10751,14,36,27,10402,9648,10749,878,10770,53,10752,37])
+    && m.runtime is int && m.runtime >= 0 && m.runtime <= 100000
+    && m.vote_average is number && m.vote_average >= 0 && m.vote_average <= 10
+    && m.added is int && m.added > 0
+    && (rating ? (m.score is int && m.score >= 1 && m.score <= 5) : !('score' in m));
+  }
+  match /users/{uid}/{list}/{id} {
+   function valid(){return list in ['favorites','watchlist','watched','ratings','history'];}
+   allow read, delete: if mine(uid) && valid();
+   allow create, update: if mine(uid) && valid() && movie(id,list=='ratings');
+  }
+  match /users/{uid}/collections/{cid} {
+   allow read, delete: if mine(uid);
+   allow create, update: if mine(uid) && request.resource.data.keys().hasOnly(['name'])
+    && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60;
+   match /movies/{id} {
+    allow read, delete: if mine(uid);
+    allow create, update: if mine(uid) && exists(/databases/$(database)/documents/users/$(uid)/collections/$(cid)) && movie(id,false);
+   }
+  }
+ }
+}

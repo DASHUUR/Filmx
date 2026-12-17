@@ -1,4 +1,3 @@
-
 import {
   collection,
   doc,
@@ -9,6 +8,7 @@ import {
 
 import { auth, db } from "../../config/firebase";
 import { Movie } from "../../types/movie";
+import { movieDocument, savedRows } from "../../model";
 
 export type MovieList = "favorites" | "watchlist";
 
@@ -20,87 +20,46 @@ const checkUser = (userId: string) => {
 };
 
 // Firestore collection-ийн зам
-const getMovieCollection = (
-  userId: string,
-  list: MovieList
-) => {
+const getMovieCollection = (userId: string, list: MovieList) => {
   checkUser(userId);
 
-  return collection(
-    db,
-    "users",
-    userId,
-    list
-  );
+  return collection(db, "users", userId, list);
 };
 
 // Undefined утгуудыг цэвэрлэх
-const cleanMovie = (movie: Movie): Movie => {
-  return JSON.parse(JSON.stringify(movie)) as Movie;
-};
+const cleanMovie = (movie: Movie): Movie =>
+  movieDocument({ ...movie, added: Date.now() }, false);
 
 // READ — Хадгалсан кинонуудыг татах
 export const getSavedMovies = async (
   userId: string,
-  list: MovieList
+  list: MovieList,
 ): Promise<Movie[]> => {
-  console.log("========== FIRESTORE READ ==========");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
+  const snapshot = await getDocs(getMovieCollection(userId, list));
 
-  const snapshot = await getDocs(
-    getMovieCollection(userId, list)
-  );
+  const movies = snapshot.docs.map((document) => document.data() as Movie);
 
-  const movies = snapshot.docs.map(
-    (document) => document.data() as Movie
-  );
-
-  console.log("STATUS: SUCCESS");
-  console.log("TOTAL MOVIES:", movies.length);
-
-  return movies;
+  return savedRows(movies);
 };
 
 // CREATE / UPDATE — Кино хадгалах
 export const saveMovie = async (
   userId: string,
   list: MovieList,
-  movie: Movie
+  movie: Movie,
 ): Promise<void> => {
-  const movieRef = doc(
-    getMovieCollection(userId, list),
-    String(movie.id)
-  );
-
-  console.log("========== FIRESTORE SAVE ==========");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
-  console.log("MOVIE ID:", movie.id);
-  console.log("MOVIE TITLE:", movie.title);
+  const movieRef = doc(getMovieCollection(userId, list), String(movie.id));
 
   await setDoc(movieRef, cleanMovie(movie));
-
-  console.log("STATUS: SUCCESS");
 };
 
 // DELETE — Хадгалсан кино устгах
 export const removeMovie = async (
   userId: string,
   list: MovieList,
-  movieId: number
+  movieId: number,
 ): Promise<void> => {
-  const movieRef = doc(
-    getMovieCollection(userId, list),
-    String(movieId)
-  );
-
-  console.log("========== FIRESTORE DELETE ==========");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
-  console.log("MOVIE ID:", movieId);
+  const movieRef = doc(getMovieCollection(userId, list), String(movieId));
 
   await deleteDoc(movieRef);
-
-  console.log("STATUS: SUCCESS");
 };

@@ -10,8 +10,6 @@ import {
 
 import { auth } from "../../config/firebase";
 
-const API_URL = "https://identitytoolkit.googleapis.com/v1";
-
 export type AuthUser = {
   id: string;
   username: string;
@@ -44,13 +42,6 @@ export const loginUser = async (
   email: string,
   password: string,
 ): Promise<LoginResponse> => {
-  console.log("========== LOGIN REQUEST ==========");
-  console.log("METHOD: POST");
-  console.log("SERVER:", API_URL);
-  console.log("ENDPOINT: /accounts:signInWithPassword");
-  console.log("EMAIL:", email.trim());
-  console.log("PASSWORD: [HIDDEN]");
-
   const response = await signInWithEmailAndPassword(
     auth,
     email.trim(),
@@ -58,12 +49,6 @@ export const loginUser = async (
   );
 
   const accessToken = await response.user.getIdToken();
-
-  console.log("========== LOGIN RESPONSE ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("USER UID:", response.user.uid);
-  console.log("EMAIL:", response.user.email);
-  console.log("ID TOKEN RECEIVED:", Boolean(accessToken));
 
   return {
     ...mapUser(response.user),
@@ -78,13 +63,6 @@ export const registerUser = async (
   email: string,
   password: string,
 ): Promise<AuthUser> => {
-  console.log("========== REGISTER REQUEST ==========");
-  console.log("METHOD: POST");
-  console.log("SERVER:", API_URL);
-  console.log("ENDPOINT: /accounts:signUp");
-  console.log("EMAIL:", email.trim());
-  console.log("PASSWORD: [HIDDEN]");
-
   const response = await createUserWithEmailAndPassword(
     auth,
     email.trim(),
@@ -96,11 +74,6 @@ export const registerUser = async (
   });
 
   const user = mapUser(response.user);
-
-  console.log("========== REGISTER RESPONSE ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("USER UID:", user.id);
-  console.log("EMAIL:", user.email);
 
   // Бүртгүүлсний дараа Login screen рүү шилжихэд
   // зориулж Firebase session-ийг хаана.
@@ -121,11 +94,6 @@ export const getAuthUser = async (): Promise<AuthUser> => {
 
   await reload(user);
 
-  console.log("========== AUTH USER ==========");
-  console.log("USER UID:", user.uid);
-  console.log("EMAIL:", user.email);
-  console.log("STATUS: SUCCESS");
-
   return mapUser(user);
 };
 
@@ -140,8 +108,6 @@ export const getAuthToken = async (): Promise<string> => {
   }
 
   const token = await user.getIdToken();
-
-  console.log("ID TOKEN AVAILABLE:", Boolean(token));
 
   return token;
 };
@@ -160,35 +126,20 @@ export const refreshAuthToken = async (): Promise<{
 
   const accessToken = await user.getIdToken(true);
 
-  console.log("========== TOKEN REFRESH ==========");
-  console.log("TOKEN REFRESHED:", Boolean(accessToken));
-
   return { accessToken };
 };
 
 // LOGOUT
 export const logoutUser = async (): Promise<void> => {
   await signOut(auth);
-
-  console.log("========== LOGOUT ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("CURRENT USER:", auth.currentUser);
 };
 
-export const resetPassword = async (
-  email: string
-): Promise<void> => {
+export const resetPassword = async (email: string): Promise<void> => {
   const cleanEmail = email.trim();
 
   if (!cleanEmail) {
     throw new Error("Email is required.");
   }
 
-  console.log("========== PASSWORD RESET ==========");
-  console.log("METHOD: POST");
-  console.log("ENDPOINT: /accounts:sendOobCode");
-
   await sendPasswordResetEmail(auth, cleanEmail);
-
-  console.log("STATUS: SUCCESS");
 };

@@ -1,578 +1,345 @@
-import React, { useEffect, useState } from 'react';
+import { useState, useEffect } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { View, Share } from "react-native";
+import { Collections, useWatched } from "../components/Actions";
+import { router, useLocalSearchParams } from "expo-router";
+import Animated, {
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import { detail, Details, trailer } from "../catalog";
+import { useLibrary, save } from "../store/favoriteStore";
+import { ids, unique, ratingText } from "../model";
+import { calendarDate } from "../time";
 import {
-  View,
-  Text,
-  Image,
-  ImageBackground,
-  ScrollView,
-  Pressable,
-  StyleSheet,
-  ActivityIndicator,
-  Linking,
-  Alert,
-} from 'react-native';
-import { RouteProp, useRoute } from '@react-navigation/native';
-
-import { RootStackParamList } from '../navigation/types';
-import { getMovieDetails, getMovieCredits } from '../services/api/tmdbApi';
-import { getMovieTrailer } from '../services/api/youtubeApi';
-import { useFavoriteStore } from '../store/favoriteStore';
-import { COLORS } from '../constants/colors';
-import { IMAGE_BASE_URL } from '../services/api/apiClient';
-import CommentSection from '../components/CommentSection';
-
-type DetailsRoute = RouteProp<RootStackParamList, 'MovieDetails'>;
-
-type CastMember = {
-  id: number;
-  name: string;
-  character?: string;
-  profile_path: string | null;
-};
-
-type CrewMember = {
-  id: number;
-  name: string;
-  job: string;
-};
-
-type MovieDetails = {
-  id: number;
-  title: string;
-  overview: string;
-  backdrop_path: string | null;
-  poster_path: string | null;
-  vote_average: number;
-  release_date: string;
-  runtime?: number;
-  original_language?: string;
-  tagline?: string;
-  genres?: { id: number; name: string }[];
-  status?: string;
-  budget?: number;
-  revenue?: number;
-};
-
+  Art,
+  T,
+  B,
+  Rail,
+  Page,
+  Loading,
+  LibraryStatus,
+  State,
+  useUI,
+  pad,
+  back,
+  toast,
+  fail,
+} from "../ui";
+import Comments from "../components/CommentSection";
+import { Row } from "../components/Feed";
 export default function DetailsScreen() {
-  const route = useRoute<DetailsRoute>();
-  const { movie } = route.params;
-
-  const [details, setDetails] = useState<MovieDetails>(movie);
-  const [cast, setCast] = useState<CastMember[]>([]);
-  const [director, setDirector] = useState('');
-  const [trailer, setTrailer] = useState('');
-  const [loading, setLoading] = useState(true);
-
-  const toggleFavorite = useFavoriteStore(
-    (state) => state.toggleFavorite
-  );
-
-  const toggleWatchlist = useFavoriteStore(
-    (state) => state.toggleWatchlist
-  );
-
-  const isFavorite = useFavoriteStore(
-    (state) => state.isFavorite(movie.id)
-  );
-
-  const isWatchlisted = useFavoriteStore(
-    (state) => state.isWatchlisted(movie.id)
-  );
-
+  const inset = useSafeAreaInsets();
+  const { id } = useLocalSearchParams<{ id: string }>(),
+    { t, c, mn, low, genre } = useUI(),
+    [m, M] = useState<Details>(),
+    [err, E] = useState(false),
+    [r, R] = useState(0),
+    [more, A] = useState(false),
+    [sheet, S] = useState(false),
+    mark = useWatched();
+  const { uid, data, ready, failed, cached, unavailable } = useLibrary(),
+    readOnly = !ready || cached,
+    titleBottom = useSharedValue(420),
+    y = useSharedValue(0);
+  const scroll = useAnimatedScrollHandler((e) => {
+    y.value = e.contentOffset.y;
+  });
+  const bg = useAnimatedStyle(() => ({
+    transform: [{ translateY: low ? 0 : Math.max(0, y.value) * 0.34 }],
+    opacity: 1 - Math.min(1, y.value / 320),
+  }));
+  const header = useAnimatedStyle(() => ({
+    opacity: Math.min(
+      1,
+      Math.max(0, (y.value - titleBottom.value) / (low ? 1 : 44)),
+    ),
+  }));
   useEffect(() => {
-    let active = true;
-
-    const loadDetails = async () => {
-      setLoading(true);
-      setTrailer('');
-      setCast([]);
-      setDirector('');
-      setDetails(movie);
-
-      const results = await Promise.allSettled([
-        getMovieDetails(movie.id),
-        getMovieCredits(movie.id),
-        getMovieTrailer(movie.id),
-      ]);
-
-      if (!active) return;
-
-      const [detailsResult, creditsResult, trailerResult] = results;
-
-      if (detailsResult.status === 'fulfilled') {
-        setDetails(detailsResult.value);
-      } else {
-        console.log('Movie details error:', detailsResult.reason);
-      }
-
-      if (creditsResult.status === 'fulfilled') {
-        const credits = creditsResult.value;
-
-        setCast((credits.cast || []).slice(0, 12));
-
-        const directorInfo = (credits.crew || []).find(
-          (person: CrewMember) => person.job === 'Director'
-        );
-
-        setDirector(directorInfo?.name || '');
-      } else {
-        console.log('Credits error:', creditsResult.reason);
-      }
-
-      if (trailerResult.status === 'fulfilled') {
-        const video = trailerResult.value;
-
-        if (video?.key) setTrailer(video.key);
-      } else {
-        console.log('Trailer error:', trailerResult.reason);
-      }
-
-      setLoading(false);
-    };
-
-    loadDetails();
-
-    return () => {
-      active = false;
-    };
-  }, [movie.id]);
-
-  const openTrailer = async () => {
-    if (!trailer) return;
-
-    try {
-      await Linking.openURL(
-        `https://www.youtube.com/watch?v=${trailer}`
-      );
-    } catch {
-      Alert.alert('Error', 'Unable to open trailer.');
-    }
-  };
-
-  const releaseYear = details.release_date
-    ? details.release_date.slice(0, 4)
-    : 'Unknown';
-
-  const genreText = details.genres?.length
-    ? details.genres.map((genre) => genre.name).join(' • ')
-    : 'Genre unavailable';
-
-  const runtimeText = details.runtime
-    ? `${Math.floor(details.runtime / 60)}h ${details.runtime % 60}m`
-    : 'Unknown';
-
+    const ctrl = new AbortController();
+    if (!/^\d+$/.test(id)) return;
+    detail(+id, mn, ctrl.signal)
+      .then((d) => {
+        if (!ctrl.signal.aborted) M(d);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) E(true);
+      });
+    return () => ctrl.abort();
+  }, [id, mn, r]);
+  useEffect(() => {
+    if (
+      ready &&
+      !cached &&
+      !unavailable?.includes("history") &&
+      m &&
+      !m.offline &&
+      m.id === +id
+    )
+      save("history", m, true).catch(fail);
+  }, [ready, m, id, uid, cached, unavailable]);
+  if (!/^\d+$/.test(id))
+    return (
+      <Page title="FilmX">
+        <State />
+      </Page>
+    );
+  if (!m)
+    return (
+      <Page title="FilmX">
+        {err ? (
+          <State
+            retry={() => {
+              E(false);
+              R(r + 1);
+            }}
+          />
+        ) : (
+          <Loading />
+        )}
+      </Page>
+    );
+  const director = m.credits?.crew?.find((x) => x.job === "Director"),
+    score = data.ratings?.find((x) => x.id === m.id)?.score || 0;
   return (
-    <ScrollView
-      style={styles.container}
-      showsVerticalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-    >
-      <ImageBackground
-        source={
-          details.backdrop_path
-            ? {
-                uri: `${IMAGE_BASE_URL}w1280${details.backdrop_path}`,
-              }
-            : undefined
-        }
-        style={styles.backdrop}
+    <Page flat>
+      <View
+        style={{
+          paddingHorizontal: 12,
+          paddingVertical: 4,
+          backgroundColor: c.bg,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+        }}
       >
-        <View style={styles.overlay}>
-          <Text style={styles.movieTitle}>
-            {details.title}
-          </Text>
-
-          <Text style={styles.rating}>
-            ★ {details.vote_average?.toFixed(1) || 'N/A'}
-            {'   '}•{'  '}{releaseYear}
-          </Text>
-        </View>
-      </ImageBackground>
-
-      <View style={styles.content}>
-        <View style={styles.movieHeader}>
-          {details.poster_path ? (
-            <Image
-              source={{
-                uri: `${IMAGE_BASE_URL}w500${details.poster_path}`,
-              }}
-              style={styles.poster}
-            />
-          ) : (
-            <View style={[styles.poster, styles.emptyPoster]}>
-              <Text style={styles.muted}>No poster</Text>
-            </View>
-          )}
-
-          <View style={styles.headerInfo}>
-            <Text style={styles.headerTitle}>
-              {details.title}
-            </Text>
-
-            <Text style={styles.meta}>
-              {releaseYear} • {runtimeText}
-            </Text>
-
-            <Text style={styles.genre}>
-              {genreText}
-            </Text>
-
-            <Text style={styles.score}>
-              ★ {details.vote_average?.toFixed(1) || 'N/A'} / 10
-            </Text>
-          </View>
-        </View>
-
-        {details.tagline ? (
-          <Text style={styles.tagline}>
-            "{details.tagline}"
-          </Text>
-        ) : null}
-
-        {loading && (
-          <ActivityIndicator
-            color={COLORS.primary}
-            style={{ marginVertical: 18 }}
-          />
-        )}
-
-        <Text style={styles.heading}>Storyline</Text>
-
-        <Text style={styles.description}>
-          {details.overview || 'No description available.'}
-        </Text>
-
-        <View style={styles.infoCard}>
-          <InfoRow
-            label="Release Date"
-            value={details.release_date || 'Unknown'}
-          />
-
-          <InfoRow
-            label="Runtime"
-            value={runtimeText}
-          />
-
-          <InfoRow
-            label="Language"
-            value={details.original_language?.toUpperCase() || 'Unknown'}
-          />
-
-          <InfoRow
-            label="Status"
-            value={details.status || 'Unknown'}
-          />
-
-          {director ? (
-            <InfoRow label="Director" value={director} />
-          ) : null}
-        </View>
-
-        <Text style={styles.heading}>Actions</Text>
-
-        <Pressable
-          style={styles.primaryButton}
-          onPress={() => toggleFavorite(movie)}
+        <B label={t("Back")} bare icon="arrow-back" on={back} />
+        <Animated.View
+          style={[header, { flex: 1, minWidth: 0, paddingHorizontal: 4 }]}
         >
-          <Text style={styles.buttonText}>
-            {isFavorite
-              ? '♥ Remove from Favorites'
-              : '♡ Add to Favorites'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.secondaryButton}
-          onPress={() => toggleWatchlist(movie)}
-        >
-          <Text style={styles.buttonText}>
-            {isWatchlisted
-              ? '✓ Remove from Watchlist'
-              : '+ Add to Watchlist'}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={[
-            styles.trailerButton,
-            !trailer && styles.disabledButton,
-          ]}
-          disabled={!trailer}
-          onPress={openTrailer}
-        >
-          <Text style={styles.buttonText}>
-            {trailer
-              ? '▶ Watch Trailer'
-              : loading
-                ? 'Loading trailer...'
-                : 'Trailer unavailable'}
-          </Text>
-        </Pressable>
-
-        {cast.length > 0 && (
-          <>
-            <Text style={styles.heading}>Top Cast</Text>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.castList}
-            >
-              {cast.map((person) => (
-                <View key={person.id} style={styles.castCard}>
-                  {person.profile_path ? (
-                    <Image
-                      source={{
-                        uri: `${IMAGE_BASE_URL}w185${person.profile_path}`,
-                      }}
-                      style={styles.castImage}
-                    />
-                  ) : (
-                    <View style={[styles.castImage, styles.emptyPoster]}>
-                      <Text style={styles.muted}>No image</Text>
-                    </View>
-                  )}
-
-                  <Text
-                    style={styles.castName}
-                    numberOfLines={2}
-                  >
-                    {person.name}
-                  </Text>
-
-                  <Text
-                    style={styles.castRole}
-                    numberOfLines={2}
-                  >
-                    {person.character || 'Cast'}
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          </>
-        )}
-
-        {/* Firebase Realtime Database - Comments */}
-        <CommentSection movieId={movie.id} />
-
+          <T lines={1} heavy>
+            {m.title}
+          </T>
+        </Animated.View>
+        <B
+          bare
+          icon="share-outline"
+          label={t("Share")}
+          on={() =>
+            Share.share({
+              message: m.title + " https://www.themoviedb.org/movie/" + m.id,
+            })
+          }
+        />
       </View>
-    </ScrollView>
+      <Animated.ScrollView
+        style={{ flex: 1 }}
+        scrollEventThrottle={16}
+        onScroll={scroll}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Animated.View style={bg}>
+          <Art
+            src={m.backdrop_path || m.poster_path}
+            height={290}
+            wide
+            round={0}
+          />
+        </Animated.View>
+        <View
+          style={[
+            pad,
+            { backgroundColor: c.bg, paddingBottom: 64 + inset.bottom },
+          ]}
+        >
+          <View
+            onLayout={({ nativeEvent }) => {
+              titleBottom.value =
+                290 + nativeEvent.layout.y + nativeEvent.layout.height;
+            }}
+            style={{ flexDirection: "row", gap: 16, alignItems: "center" }}
+          >
+            <View style={{ marginTop: -54 }}>
+              <Art src={m.poster_path} width={108} />
+            </View>
+            <View style={{ flex: 1, gap: 6 }}>
+              <T size={25}>{m.title}</T>
+              {m.original_title && m.original_title !== m.title && (
+                <T soft>{m.original_title}</T>
+              )}
+              <T soft>
+                {m.release_date?.slice(0, 4)}{" "}
+                {m.runtime ? " · " + m.runtime + t(" min") : ""}
+              </T>
+              <T color={c.gold}>
+                ★ {ratingText(m.vote_average)}{" "}
+                {m.vote_count ? "(" + m.vote_count + ")" : ""}
+              </T>
+            </View>
+          </View>
+          {m.offline && (
+            <B label={t("Saved copy · Retry")} on={() => R(r + 1)} />
+          )}
+          <T soft>
+            {[
+              calendarDate(m.release_date, mn),
+              m.production_countries?.map((x) => x.name).join(", "),
+              m.spoken_languages
+                ?.map((x) => x.name || x.english_name)
+                .join(", "),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </T>
+          <T color={c.alt}>{ids(m).map(genre).join("  /  ")}</T>
+          <B
+            active
+            icon="play"
+            label={
+              m.videos?.results?.some(
+                (v) => v.type === "Trailer" && v.site === "YouTube",
+              )
+                ? t("Watch trailer")
+                : t("Find trailer on YouTube")
+            }
+            on={() => trailer(m)}
+          />
+          {(!ready || failed) && <LibraryStatus />}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+            {(["favorites", "watchlist", "watched"] as const).map((l, i) => {
+              const has = data[l]?.some((x) => x.id === m.id);
+              return (
+                <B
+                  key={l}
+                  tile
+                  style={{ flexBasis: "46%", flexGrow: 1 }}
+                  disabled={readOnly}
+                  active={has}
+                  label={[t("Favorite"), t("Watchlist"), t("Watched")][i]}
+                  icon={
+                    i === 0
+                      ? has
+                        ? "heart"
+                        : "heart-outline"
+                      : has
+                        ? "checkmark"
+                        : "add"
+                  }
+                  on={async () => {
+                    if (l === "watched") return mark(m);
+                    await save(l, m);
+                    toast(has ? t("Removed") : t("Saved"));
+                  }}
+                />
+              );
+            })}
+            <B
+              tile
+              style={{ flexBasis: "46%", flexGrow: 1 }}
+              disabled={readOnly}
+              label={t("Collection")}
+              icon="albums-outline"
+              on={() => S(true)}
+            />
+          </View>
+          <View style={{ gap: 4 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+              }}
+            >
+              <T heavy size={18}>
+                {t("My rating")}
+              </T>
+              {!!score && (
+                <T heavy color={c.gold}>
+                  {score} / 5
+                </T>
+              )}
+            </View>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-evenly",
+                backgroundColor: c.card,
+                borderRadius: 16,
+                paddingVertical: 4,
+              }}
+            >
+              {[1, 2, 3, 4, 5].map((n) => (
+                <B
+                  key={n}
+                  star
+                  disabled={readOnly}
+                  style={{ flex: 1 }}
+                  label={n + " / 5"}
+                  bare
+                  icon={score >= n ? "star" : "star-outline"}
+                  active={score >= n}
+                  on={() => save("ratings", { ...m, score: n }, n !== score)}
+                />
+              ))}
+            </View>
+          </View>
+          {score > 0 && (
+            <B
+              disabled={readOnly}
+              label={t("Remove rating")}
+              on={() => save("ratings", m, false)}
+            />
+          )}
+          <T lines={more ? undefined : 4}>
+            {m.overview || t("No overview available")}
+          </T>
+          {m.overview?.length > 80 && (
+            <B label={more ? t("Less") : t("Read more")} on={() => A(!more)} />
+          )}
+          {director && (
+            <T soft>
+              {t("Directed by ")}
+              {director.name}
+            </T>
+          )}
+          {!!m.credits?.cast?.length && <T size={22}>{t("Cast")}</T>}
+          <Rail>
+            {unique(m.credits?.cast ?? [])
+              .slice(0, 18)
+              .map((p) => (
+                <B
+                  label={p.name}
+                  key={p.id}
+                  on={() =>
+                    router.push({ pathname: "/Actor", params: { id: p.id } })
+                  }
+                >
+                  <View style={{ width: 88, gap: 8 }}>
+                    <Art
+                      src={p.profile_path}
+                      width={88}
+                      height={88}
+                      round={44}
+                    />
+                    <T size={13}>{p.name}</T>
+                  </View>
+                </B>
+              ))}
+          </Rail>
+          <Row
+            title={t("Similar movies")}
+            url={"/movie/" + m.id + "/similar"}
+          />
+          <Row
+            title={t("Recommended")}
+            url={"/movie/" + m.id + "/recommendations"}
+          />
+          <Comments key={(uid || "guest") + m.id} movieId={m.id} />
+        </View>
+      </Animated.ScrollView>
+      {sheet && <Collections close={() => S(false)} movies={[m]} />}
+    </Page>
   );
 }
-
-function InfoRow({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
-  return (
-    <View style={styles.infoRow}>
-      <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: COLORS.background,
-  },
-
-  backdrop: {
-    height: 330,
-    justifyContent: 'flex-end',
-    backgroundColor: COLORS.surface,
-  },
-
-  overlay: {
-    backgroundColor: '#000000B0',
-    padding: 22,
-    paddingTop: 70,
-  },
-
-  movieTitle: {
-    color: COLORS.white,
-    fontSize: 29,
-    fontWeight: '800',
-  },
-
-  rating: {
-    color: '#FACC15',
-    marginTop: 10,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-
-  content: {
-    padding: 20,
-    paddingBottom: 45,
-  },
-
-  movieHeader: {
-    flexDirection: 'row',
-    gap: 16,
-    marginBottom: 24,
-  },
-
-  poster: {
-    width: 115,
-    height: 170,
-    borderRadius: 12,
-    backgroundColor: COLORS.surface,
-  },
-
-  emptyPoster: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-
-  muted: {
-    color: COLORS.secondary,
-    fontSize: 12,
-  },
-
-  headerInfo: {
-    flex: 1,
-    justifyContent: 'center',
-    gap: 9,
-  },
-
-  headerTitle: {
-    color: COLORS.white,
-    fontSize: 21,
-    fontWeight: '700',
-  },
-
-  meta: {
-    color: COLORS.secondary,
-    fontSize: 13,
-  },
-
-  genre: {
-    color: COLORS.white,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-
-  score: {
-    color: '#FACC15',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-
-  tagline: {
-    color: COLORS.secondary,
-    fontSize: 15,
-    fontStyle: 'italic',
-    textAlign: 'center',
-    marginBottom: 26,
-  },
-
-  heading: {
-    color: COLORS.white,
-    fontSize: 21,
-    fontWeight: '700',
-    marginBottom: 16,
-    marginTop: 12,
-  },
-
-  description: {
-    color: COLORS.secondary,
-    fontSize: 15,
-    lineHeight: 25,
-    marginBottom: 25,
-  },
-
-  infoCard: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 25,
-  },
-
-  infoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    gap: 12,
-  },
-
-  infoLabel: {
-    color: COLORS.secondary,
-    fontSize: 13,
-  },
-
-  infoValue: {
-    color: COLORS.white,
-    fontSize: 13,
-    fontWeight: '600',
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-
-  primaryButton: {
-    backgroundColor: COLORS.primary,
-    padding: 17,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 11,
-  },
-
-  secondaryButton: {
-    backgroundColor: COLORS.surface,
-    padding: 17,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 11,
-  },
-
-  trailerButton: {
-    backgroundColor: '#303036',
-    padding: 17,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 28,
-  },
-
-  disabledButton: {
-    opacity: 0.5,
-  },
-
-  buttonText: {
-    color: COLORS.white,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-
-  castList: {
-    marginBottom: 20,
-  },
-
-  castCard: {
-    width: 105,
-    marginRight: 14,
-  },
-
-  castImage: {
-    width: 105,
-    height: 135,
-    borderRadius: 12,
-    backgroundColor: COLORS.surface,
-    marginBottom: 9,
-  },
-
-  castName: {
-    color: COLORS.white,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-
-  castRole: {
-    color: COLORS.secondary,
-    fontSize: 11,
-    marginTop: 4,
-  },
-});
