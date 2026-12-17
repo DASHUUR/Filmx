@@ -1,15 +1,14 @@
-
 import {
   collection,
   doc,
   getDocs,
   setDoc,
   deleteDoc,
-} from "@react-native-firebase/firestore";
+} from "firebase/firestore";
 
 import { auth, db } from "../../config/firebase";
 import { Movie } from "../../types/movie";
-import { waitForAuthReady } from "./authApi";
+import { movieDocument, savedRows } from "../../model";
 
 export type MovieList = "favorites" | "watchlist";
 
@@ -21,47 +20,26 @@ const checkUser = (userId: string) => {
 };
 
 // Firestore collection-ийн зам
-const getMovieCollection = (
-  userId: string,
-  list: MovieList,
-) => {
+const getMovieCollection = (userId: string, list: MovieList) => {
   checkUser(userId);
 
-  return collection(
-    db,
-    `users/${userId}/${list}`,
-  );
+  return collection(db, "users", userId, list);
 };
 
 // Undefined утгуудыг цэвэрлэх
-const cleanMovie = (movie: Movie): Movie => {
-  return JSON.parse(JSON.stringify(movie)) as Movie;
-};
+const cleanMovie = (movie: Movie): Movie =>
+  movieDocument({ ...movie, added: Date.now() }, false);
 
 // READ — Хадгалсан кинонуудыг татах
 export const getSavedMovies = async (
   userId: string,
   list: MovieList,
 ): Promise<Movie[]> => {
-  await waitForAuthReady();
+  const snapshot = await getDocs(getMovieCollection(userId, list));
 
-  console.log("========== FIRESTORE READ ==========");
-  console.log("SDK: Firebase Native Firestore");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
+  const movies = snapshot.docs.map((document) => document.data() as Movie);
 
-  const snapshot = await getDocs(
-    getMovieCollection(userId, list),
-  );
-
-  const movies = snapshot.docs.map(
-    (document) => document.data() as Movie,
-  );
-
-  console.log("STATUS: SUCCESS");
-  console.log("TOTAL MOVIES:", movies.length);
-
-  return movies;
+  return savedRows(movies);
 };
 
 // CREATE / UPDATE — Кино хадгалах
@@ -70,23 +48,9 @@ export const saveMovie = async (
   list: MovieList,
   movie: Movie,
 ): Promise<void> => {
-  await waitForAuthReady();
-
-  const movieRef = doc(
-    getMovieCollection(userId, list),
-    String(movie.id),
-  );
-
-  console.log("========== FIRESTORE SAVE ==========");
-  console.log("SDK: Firebase Native Firestore");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
-  console.log("MOVIE ID:", movie.id);
-  console.log("MOVIE TITLE:", movie.title);
+  const movieRef = doc(getMovieCollection(userId, list), String(movie.id));
 
   await setDoc(movieRef, cleanMovie(movie));
-
-  console.log("STATUS: SUCCESS");
 };
 
 // DELETE — Хадгалсан кино устгах
@@ -95,20 +59,7 @@ export const removeMovie = async (
   list: MovieList,
   movieId: number,
 ): Promise<void> => {
-  await waitForAuthReady();
-
-  const movieRef = doc(
-    getMovieCollection(userId, list),
-    String(movieId),
-  );
-
-  console.log("========== FIRESTORE DELETE ==========");
-  console.log("SDK: Firebase Native Firestore");
-  console.log("USER UID:", userId);
-  console.log("COLLECTION:", list);
-  console.log("MOVIE ID:", movieId);
+  const movieRef = doc(getMovieCollection(userId, list), String(movieId));
 
   await deleteDoc(movieRef);
-
-  console.log("STATUS: SUCCESS");
 };

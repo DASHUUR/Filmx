@@ -1,4 +1,4 @@
-import axios from 'axios';
+import axios from "axios";
 
 export const getMovieTrailer = async (movieId: number) => {
   const response = await axios.get(
@@ -7,17 +7,17 @@ export const getMovieTrailer = async (movieId: number) => {
       headers: {
         Authorization: `Bearer ${process.env.EXPO_PUBLIC_TMDB_TOKEN}`,
       },
-    }
+    },
   );
 
-  return response.data.results.find(
-    (video: any) =>
-      video.site === 'YouTube' &&
-      video.type === 'Trailer' &&
-      video.official
-  ) || response.data.results.find(
-    (video: any) =>
-      video.site === 'YouTube' &&
-      video.type === 'Trailer'
+  return (
+    response.data.results.find(
+      (video: { site: string; type: string; official: boolean }) =>
+        video.site === "YouTube" && video.type === "Trailer" && video.official,
+    ) ||
+    response.data.results.find(
+      (video: { site: string; type: string; official: boolean }) =>
+        video.site === "YouTube" && video.type === "Trailer",
+    )
   );
 };

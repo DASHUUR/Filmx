@@ -1,19 +1,14 @@
-
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   updateProfile,
   signOut,
   reload,
+  User,
   sendPasswordResetEmail,
-  onAuthStateChanged,
-  getIdToken,
-} from "@react-native-firebase/auth";
+} from "firebase/auth";
 
 import { auth } from "../../config/firebase";
-
-// Firebase Native User Type
-type FirebaseUser = NonNullable<typeof auth.currentUser>;
 
 export type AuthUser = {
   id: string;
@@ -28,26 +23,8 @@ export type LoginResponse = AuthUser & {
   accessToken: string;
 };
 
-// Firebase Native Auth initialization хүлээх
-let authReadyPromise: Promise<void> | null = null;
-
-export const waitForAuthReady = (): Promise<void> => {
-  if (!authReadyPromise) {
-    authReadyPromise = new Promise<void>((resolve) => {
-      const unsubscribe = onAuthStateChanged(auth, () => {
-        resolve();
-
-        // Анхны session шалгалтын дараа listener хаах
-        Promise.resolve().then(() => unsubscribe());
-      });
-    });
-  }
-
-  return authReadyPromise;
-};
-
 // Firebase хэрэглэгчийн мэдээллийг хөрвүүлэх
-const mapUser = (user: FirebaseUser): AuthUser => {
+const mapUser = (user: User): AuthUser => {
   const names = (user.displayName || "").trim().split(/\s+/);
 
   return {
@@ -65,27 +42,13 @@ export const loginUser = async (
   email: string,
   password: string,
 ): Promise<LoginResponse> => {
-  await waitForAuthReady();
-
-  console.log("========== LOGIN REQUEST ==========");
-  console.log("SDK: Firebase Native Authentication");
-  console.log("ACTION: signInWithEmailAndPassword");
-  console.log("EMAIL:", email.trim());
-  console.log("PASSWORD: [HIDDEN]");
-
   const response = await signInWithEmailAndPassword(
     auth,
     email.trim(),
     password,
   );
 
-  const accessToken = await getIdToken(response.user);
-
-  console.log("========== LOGIN RESPONSE ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("USER UID:", response.user.uid);
-  console.log("EMAIL:", response.user.email);
-  console.log("ID TOKEN RECEIVED:", Boolean(accessToken));
+  const accessToken = await response.user.getIdToken();
 
   return {
     ...mapUser(response.user),
@@ -100,14 +63,6 @@ export const registerUser = async (
   email: string,
   password: string,
 ): Promise<AuthUser> => {
-  await waitForAuthReady();
-
-  console.log("========== REGISTER REQUEST ==========");
-  console.log("SDK: Firebase Native Authentication");
-  console.log("ACTION: createUserWithEmailAndPassword");
-  console.log("EMAIL:", email.trim());
-  console.log("PASSWORD: [HIDDEN]");
-
   const response = await createUserWithEmailAndPassword(
     auth,
     email.trim(),
@@ -115,17 +70,10 @@ export const registerUser = async (
   );
 
   await updateProfile(response.user, {
-    displayName: `${firstName.trim()} ${lastName.trim()}`.trim(),
+    displayName: `${firstName.trim()} ${lastName.trim()}`,
   });
 
-  await reload(response.user);
-
-  const user = mapUser(auth.currentUser ?? response.user);
-
-  console.log("========== REGISTER RESPONSE ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("USER UID:", user.id);
-  console.log("EMAIL:", user.email);
+  const user = mapUser(response.user);
 
   // Бүртгүүлсний дараа Login screen рүү шилжихэд
   // зориулж Firebase session-ийг хаана.
@@ -136,7 +84,7 @@ export const registerUser = async (
 
 // GET AUTH USER
 export const getAuthUser = async (): Promise<AuthUser> => {
-  await waitForAuthReady();
+  await auth.authStateReady();
 
   const user = auth.currentUser;
 
@@ -146,23 +94,12 @@ export const getAuthUser = async (): Promise<AuthUser> => {
 
   await reload(user);
 
-  const currentUser = auth.currentUser;
-
-  if (!currentUser) {
-    throw new Error("User is not logged in.");
-  }
-
-  console.log("========== AUTH USER ==========");
-  console.log("USER UID:", currentUser.uid);
-  console.log("EMAIL:", currentUser.email);
-  console.log("STATUS: SUCCESS");
-
-  return mapUser(currentUser);
+  return mapUser(user);
 };
 
 // GET TOKEN
 export const getAuthToken = async (): Promise<string> => {
-  await waitForAuthReady();
+  await auth.authStateReady();
 
   const user = auth.currentUser;
 
@@ -170,9 +107,7 @@ export const getAuthToken = async (): Promise<string> => {
     throw new Error("User is not logged in.");
   }
 
-  const token = await getIdToken(user);
-
-  console.log("ID TOKEN AVAILABLE:", Boolean(token));
+  const token = await user.getIdToken();
 
   return token;
 };
@@ -181,7 +116,7 @@ export const getAuthToken = async (): Promise<string> => {
 export const refreshAuthToken = async (): Promise<{
   accessToken: string;
 }> => {
-  await waitForAuthReady();
+  await auth.authStateReady();
 
   const user = auth.currentUser;
 
@@ -189,41 +124,22 @@ export const refreshAuthToken = async (): Promise<{
     throw new Error("User is not logged in.");
   }
 
-  const accessToken = await getIdToken(user, true);
-
-  console.log("========== TOKEN REFRESH ==========");
-  console.log("TOKEN REFRESHED:", Boolean(accessToken));
+  const accessToken = await user.getIdToken(true);
 
   return { accessToken };
 };
 
 // LOGOUT
 export const logoutUser = async (): Promise<void> => {
-  await waitForAuthReady();
   await signOut(auth);
-
-  console.log("========== LOGOUT ==========");
-  console.log("STATUS: SUCCESS");
-  console.log("CURRENT USER:", auth.currentUser);
 };
 
-// PASSWORD RESET
-export const resetPassword = async (
-  email: string,
-): Promise<void> => {
+export const resetPassword = async (email: string): Promise<void> => {
   const cleanEmail = email.trim();
 
   if (!cleanEmail) {
     throw new Error("Email is required.");
   }
 
-  await waitForAuthReady();
-
-  console.log("========== PASSWORD RESET ==========");
-  console.log("SDK: Firebase Native Authentication");
-  console.log("ACTION: sendPasswordResetEmail");
-
   await sendPasswordResetEmail(auth, cleanEmail);
-
-  console.log("STATUS: SUCCESS");
 };
