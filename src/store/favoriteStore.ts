@@ -13,6 +13,7 @@ import { auth, db } from "../config/firebase";
 import {
   Item,
   movieDocument,
+  movieRows,
   merge,
   ownerKey,
   savedEntry,
@@ -66,6 +67,35 @@ async function local<T>(k: string): Promise<T[]> {
 }
 async function readRecentSearches(uid: string | null) {
   return [...new Set(await local<string>(key(uid)))];
+}
+// main recorded detail visits in a device-wide list. Never attribute those
+// visits to an account or turn them into completed movies and tickets.
+async function migrateGuestHistory(current: Item[]) {
+  const legacy = "@filmx/watch-history";
+  const marker = legacy + ":imported-v1";
+  if (await storage.getItem(marker)) return current;
+  const raw = await storage.getItem(legacy);
+  if (!raw) return current;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(raw);
+  } catch {
+    return current;
+  }
+  if (!Array.isArray(entries)) return current;
+  const imported: Item[] = [];
+  for (const entry of entries) {
+    if (!Number.isSafeInteger(entry?.watchedAt) || entry.watchedAt <= 0)
+      continue;
+    const [movie] = movieRows([entry.movie]);
+    if (movie)
+      imported.push(movieDocument({ ...movie, added: entry.watchedAt }, false));
+  }
+  if (!imported.length) return current;
+  const combined = savedRows([...current, ...imported]);
+  await storage.setItem("history", JSON.stringify(combined));
+  await storage.setItem(marker, "1");
+  return combined;
 }
 let generation = 0;
 let writes = Promise.resolve();
@@ -208,6 +238,14 @@ export async function load(uid = auth.currentUser?.uid ?? null) {
               ).docs.map((d) => d.data() as Item)
             : await local<Item>(l);
           data[l] = savedRows(data[l]);
+          if (!uid && l === "history") {
+            try {
+              data[l] = await migrateGuestHistory(data[l]);
+            } catch (error) {
+              report("import guest history", error);
+              partial = true;
+            }
+          }
         } catch (e) {
           if (!uid || l === "favorites" || l === "watchlist") throw e;
           denied =

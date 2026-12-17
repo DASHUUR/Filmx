@@ -121,6 +121,37 @@ async function exercise() {
   assert.equal((await start()).useLibrary.getState().data.ratings.length, 0);
 }
 try {
+  const legacy = "@filmx/watch-history";
+  const original = JSON.stringify([
+    { movie, watchedAt: 1700000000000 },
+    { movie: { ...movie, id: 100 }, watchedAt: 1700000000300 },
+    { movie: null, watchedAt: 1700000000400 },
+    null,
+  ]);
+  records.set(legacy, original);
+  records.set("history", JSON.stringify([{ ...movie, added: 1700000000200 }]));
+  const migrated = await start();
+  const before = migrated.useLibrary.getState().data;
+  assert.deepEqual(
+    before.history.map((m) => [m.id, m.added]),
+    [
+      [100, 1700000000300],
+      [99, 1700000000200],
+    ],
+  );
+  assert.deepEqual(before.watched, []);
+  await migrated.save("history", before.history[0], false);
+  const reopened = await start();
+  assert.deepEqual(
+    reopened.useLibrary.getState().data.history.map((m) => m.id),
+    [99],
+  );
+  await reopened.clearHistory();
+  assert.deepEqual((await start()).useLibrary.getState().data.history, []);
+  assert.equal(records.get(legacy), original);
+  console.log(
+    "Legacy detail history import, deduplication, removal and clear passed",
+  );
   await exercise();
   const guest = await start();
   failKey = "watched";

@@ -1,4 +1,5 @@
 import { useWatched } from "../components/Actions";
+import { router } from "expo-router";
 import { useState } from "react";
 import { View, FlatList, useWindowDimensions } from "react-native";
 import { useLibrary, folder, path, save, List } from "../store/favoriteStore";
@@ -65,7 +66,19 @@ function Content() {
         ListHeaderComponent={
           <View style={{ gap: 12 }}>
             {failed && <LibraryStatus />}
-            <T size={30}>{t("Library")}</T>
+            <View style={[row, { justifyContent: "space-between" }]}>
+              <T size={30}>{t("Library")}</T>
+              <B
+                icon="time-outline"
+                label={t("Recently viewed")}
+                on={() =>
+                  router.push({
+                    pathname: "/Browse",
+                    params: { url: "history" },
+                  })
+                }
+              />
+            </View>
             <Chips
               wrap
               items={[
